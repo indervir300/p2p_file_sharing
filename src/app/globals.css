@@ -85,12 +85,12 @@
 }
 
 @layer base {
-  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
   body {
     background: var(--canvas); color: var(--ink);
     font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
+  * { scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
   button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
@@ -158,6 +158,5 @@
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; }
 }

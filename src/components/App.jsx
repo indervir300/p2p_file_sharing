@@ -22,7 +22,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <Header online={state.online} home={phase === 'home'} />
+      <Header online={state.online} />
 
       {!state.secure && (
         <p role="alert" className="border-b border-line bg-danger-soft text-danger">

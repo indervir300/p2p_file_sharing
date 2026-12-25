@@ -78,7 +78,6 @@ function Receive({ online, onJoin }) {
   return (
     <form onSubmit={(event) => { event.preventDefault(); if (code.length === 6) onJoin(code); }}>
       <label htmlFor="code" className="text-base font-semibold">Enter the code from the other device</label>
-      <p className="mt-1 text-muted">It has 6 letters and numbers. If you got a link, just open it instead.</p>
       <CodeInput value={code} onChange={setCode} />
       <button className="btn btn-primary btn-lg w-full" disabled={!online || code.length !== 6}>Connect</button>
     </form>
@@ -117,7 +116,7 @@ function Nearby({ state, store }) {
         <DeviceName key={nickname} nickname={nickname} onSave={store.setNickname} />
       </div>
       {peers.length ? (
-        <ul className="max-h-40 divide-y divide-line-soft overflow-y-auto border-t border-line-soft">
+        <ul className="max-h-49 divide-y divide-line-soft overflow-y-auto border-t border-line-soft">
           {peers.map((peer) => (
             <li key={peer.id} className="flex min-h-14 items-center gap-3 px-4 sm:px-5">
               <span className="text-muted"><DeviceIcon name={peer.nickname} size={20} /></span>
@@ -129,7 +128,7 @@ function Nearby({ state, store }) {
           ))}
         </ul>
       ) : (
-        <p className="px-4 pb-4 text-muted sm:px-5">Open Vault Drop on another device on this Wi-Fi to see it here.</p>
+        <p className="px-4 pb-4 text-muted sm:px-5">No other devices on this Wi-Fi yet.</p>
       )}
     </section>
   );
