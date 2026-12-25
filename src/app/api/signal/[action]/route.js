@@ -1,4 +1,4 @@
-import { getHub } from '@/server/hub';
+import { clientIp, getHub } from '@/server/hub';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -7,12 +7,6 @@ export const maxDuration = 60;
 const MAX_BODY = 2 * 1024 * 1024;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const reply = (body, status = 200) => Response.json(body, { status, headers: NO_STORE });
-
-function clientIp(request) {
-  return request.headers.get('x-forwarded-for')?.split(',')[0].trim()
-    || request.headers.get('x-real-ip')
-    || 'local';
-}
 
 export async function POST(request, { params }) {
   const { action } = await params;
@@ -31,7 +25,7 @@ export async function POST(request, { params }) {
   const hub = getHub();
   switch (action) {
     case 'connect': {
-      const { status = 200, ...result } = hub.connect({ nickname: body.nickname, ip: clientIp(request) });
+      const { status = 200, ...result } = hub.connect({ nickname: body.nickname, ip: clientIp(request.headers) });
       return reply(result, status);
     }
     case 'poll': {

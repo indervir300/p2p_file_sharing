@@ -37,6 +37,16 @@ export function cleanCode(value) {
     : '';
 }
 
+/**
+ * The hosting proxy overwrites X-Real-IP and appends to X-Forwarded-For, so
+ * earlier entries in the latter can be made up by the caller.
+ */
+export function clientIp(headers) {
+  return headers.get('x-real-ip')?.trim()
+    || headers.get('x-forwarded-for')?.split(',').pop().trim()
+    || 'local';
+}
+
 /** Devices behind the same router share a public IPv4, or an IPv6 /64. */
 export function networkKey(ip) {
   let addr = String(ip || '').trim().toLowerCase();
@@ -81,13 +91,13 @@ export class Hub {
   // ── Client lifecycle ─────────────────────────────────────────────
   connect({ nickname, ip }) {
     if (this.clients.size >= this.opts.maxClients) return { error: 'busy', status: 503 };
-    if (this.overLimit(`connect:${ip}`, this.opts.connectsPerMinute)) return { error: 'rate-limited', status: 429 };
+    const network = networkKey(ip);
+    if (this.overLimit(`connect:${network}`, this.opts.connectsPerMinute)) return { error: 'rate-limited', status: 429 };
     const client = {
       id: randomBytes(8).toString('hex'),
       token: secret(),
       nickname: cleanNickname(nickname),
-      network: networkKey(ip),
-      ip,
+      network,
       room: null,
       seat: null,
       inviteFrom: null, // room code of the invite currently on this client's screen
@@ -297,7 +307,7 @@ export class Hub {
 
   join(client, { code: rawCode, pub, seat }) {
     const code = cleanCode(rawCode);
-    const limitKey = `join:${client.ip}`;
+    const limitKey = `join:${client.network}`;
     if (this.overLimit(limitKey, this.opts.joinFailuresPerMinute, false)) {
       this.push(client, { type: 'join-failed', reason: 'rate-limited' });
       return;

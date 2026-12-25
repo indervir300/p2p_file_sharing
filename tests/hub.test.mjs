@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Hub, networkKey, cleanNickname } from '../src/server/hub.js';
+import { Hub, clientIp, networkKey, cleanNickname } from '../src/server/hub.js';
 
 const make = (t, options) => { const hub = new Hub({ pollHoldMs: 20, ...options }); t.after(() => hub.close()); return hub; };
 const device = (hub, nickname, ip = '203.0.113.5') => {
@@ -35,6 +35,12 @@ test('network key groups IPv6 /64 and mapped IPv4', () => {
   assert.notEqual(networkKey('2001:db8:1:2::1'), networkKey('2001:db8:1:3::1'));
   assert.equal(networkKey('::ffff:203.0.113.5'), '203.0.113.5');
   assert.equal(networkKey('192.168.1.4'), networkKey('::1'));
+});
+
+test('a caller cannot choose its own address', () => {
+  assert.equal(clientIp(new Headers({ 'x-forwarded-for': '9.9.9.9, 1.2.3.4', 'x-real-ip': '1.2.3.4' })), '1.2.3.4');
+  assert.equal(clientIp(new Headers({ 'x-forwarded-for': '9.9.9.9, 1.2.3.4' })), '1.2.3.4');
+  assert.equal(clientIp(new Headers()), 'local');
 });
 
 test('nicknames are sanitised', () => {
