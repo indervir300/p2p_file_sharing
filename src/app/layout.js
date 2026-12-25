@@ -1,54 +1,37 @@
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Schibsted_Grotesk } from 'next/font/google';
 import './globals.css';
 
-const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
-const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'] });
+const sans = Schibsted_Grotesk({ variable: '--font-schibsted', subsets: ['latin'] });
+
+const description = 'Send files straight from one device to another. No account, and nothing is stored on a server.';
 
 export const metadata = {
-  title: 'Vault Drop — Encrypted P2P File Transfer',
-  description: 'Transfer files directly between devices with end-to-end encryption. No cloud storage, no file size limits.',
-  keywords: ['file sharing', 'p2p', 'peer to peer', 'encrypted', 'secure file transfer', 'webrtc'],
+  title: 'Vault Drop: send files between devices',
+  description,
+  applicationName: 'Vault Drop',
   manifest: '/manifest.json',
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'default',
-    title: 'Vault Drop',
-  },
-  formatDetection: {
-    telephone: false,
-  },
-  openGraph: {
-    title: 'Vault Drop — Encrypted P2P File Transfer',
-    description: 'Transfer files directly between devices with end-to-end encryption. No cloud, no limits.',
-    type: 'website',
-  },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'Vault Drop' },
+  formatDetection: { telephone: false },
+  openGraph: { title: 'Vault Drop', description, type: 'website' },
 };
 
 export const viewport = {
-  themeColor: '#4f46e5',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f5f6f4' },
+    { media: '(prefers-color-scheme: dark)', color: '#121513' },
+  ],
 };
+
+// Runs before first paint so the page never flashes the wrong theme.
+const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: `
-          try {
-            const t = localStorage.getItem('theme');
-            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            if (t === 'dark' || (!t && prefersDark)) {
-              document.documentElement.classList.add('dark');
-            }
-          } catch {}
-        `}} />
-      </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        {children}
-      </body>
+    <html lang="en" className={sans.variable} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
+      <body>{children}</body>
     </html>
   );
 }
