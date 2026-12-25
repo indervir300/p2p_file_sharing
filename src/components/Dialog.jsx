@@ -17,9 +17,9 @@ export default function Dialog({ title, onClose, children }) {
       ref={ref}
       aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      className="panel m-auto w-[min(28rem,calc(100vw-2rem))] p-6 text-ink"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl bg-surface p-6 text-ink shadow-[var(--pop-shadow)]"
     >
-      <h2 id={titleId} className="mb-2 text-xl font-bold break-words">{title}</h2>
+      <h2 id={titleId} className="mb-2 text-xl font-semibold break-words">{title}</h2>
       {children}
     </dialog>
   );

@@ -1,7 +1,7 @@
-import { Schibsted_Grotesk } from 'next/font/google';
+import { Mona_Sans } from 'next/font/google';
 import './globals.css';
 
-const sans = Schibsted_Grotesk({ variable: '--font-schibsted', subsets: ['latin'] });
+const sans = Mona_Sans({ variable: '--font-mona', subsets: ['latin'] });
 
 const description = 'Send files straight from one device to another. No account, and nothing is stored on a server.';
 
@@ -19,8 +19,8 @@ export const viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f5f6f4' },
-    { media: '(prefers-color-scheme: dark)', color: '#121513' },
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#0d1117' },
   ],
 };
 

@@ -30,6 +30,7 @@ const INITIAL = {
   code: '',
   peerName: '',
   link: { status: 'connecting', mode: null, checkCode: '' }, // connecting | connected | away | ended
+  staged: [], // picked before connecting; sent as soon as a device joins
   transfers: [],
   invite: null,
   autoSave: false,
@@ -109,7 +110,7 @@ export class AppStore {
     const wake = () => { if (!document.hidden) { this.signaling.skipBackoff(); this.updateWakeLock(); } };
     const hide = () => { this.persist(); this.signaling.bye(); };
     const unload = (event) => {
-      if (this.isBusy() || this.hasUnsaved()) event.preventDefault();
+      if (this.isBusy() || this.hasUnsaved() || this.state.staged.length) event.preventDefault();
     };
     const hash = () => { const code = this.readLink(); if (code && this.state.phase === 'home') this.join(code); };
     window.addEventListener('online', wake);
@@ -205,6 +206,12 @@ export class AppStore {
     this.ensureSession().peerPresent(pub, initiator);
     this.set({ phase: 'session', peerName: nickname, error: '', invite: null });
     this.persist();
+    const { staged } = this.state;
+    if (staged.length) {
+      this.set({ staged: [] });
+      this.sendFiles(staged.filter((s) => s.file).map((s) => s.file));
+      this.sendFolders(staged.filter((s) => s.folder).map((s) => s.folder));
+    }
   }
 
   ensureSession() {
@@ -286,6 +293,25 @@ export class AppStore {
 
   // ── Files ──────────────────────────────────────────────────────────
   canSend() { return Boolean(this.session) && this.state.phase === 'session' && this.state.link.status !== 'ended'; }
+
+  /** Files go out right away in a session, otherwise they wait for one. */
+  addItems = ({ files = [], folders = [] }) => {
+    if (this.state.phase === 'session') {
+      this.sendFiles(files);
+      this.sendFolders(folders);
+      return;
+    }
+    const id = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    this.set({
+      staged: [
+        ...this.state.staged,
+        ...files.map((file) => ({ id: id(), name: file.name, size: file.size, mime: file.type, file })),
+        ...folders.map((folder) => ({ id: id(), name: folder.name, folder })),
+      ],
+    });
+  };
+
+  unstage = (id) => this.set({ staged: this.state.staged.filter((s) => s.id !== id) });
 
   sendFiles = (files) => {
     if (!this.canSend()) return;
