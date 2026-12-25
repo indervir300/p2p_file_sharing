@@ -14,6 +14,7 @@ export const CODE_LENGTH = 6;
 const DEFAULTS = {
   pollHoldMs: 20_000,
   clientTimeoutMs: 15_000,   // no open poll for this long → client is gone
+  goneMs: 3_000, // same, once its open request has broken off
   seatGraceMs: 30_000,       // how long a dropped member may come back
   idleRoomMs: 30 * 60_000,   // a room nobody has joined
   maxQueueBytes: 12 * 1024 * 1024,
@@ -66,8 +67,9 @@ export class Hub {
     this.clients = new Map(); // token -> client
     this.byId = new Map();    // public id -> client
     this.rooms = new Map();   // code -> room
+    this.activity = 0;        // orders tabs by most recent use
     this.limits = new Map();  // key -> { count, resetAt }
-    this.sweeper = setInterval(() => this.sweep(), options.sweepMs || 3_000);
+    this.sweeper = setInterval(() => this.sweep(), options.sweepMs || 1_000);
     this.sweeper.unref?.();
   }
 
@@ -89,12 +91,16 @@ export class Hub {
   }
 
   // ── Client lifecycle ─────────────────────────────────────────────
-  connect({ nickname, ip }) {
+  connect({ nickname, ip, device }) {
     if (this.clients.size >= this.opts.maxClients) return { error: 'busy', status: 503 };
     const network = networkKey(ip);
     if (this.overLimit(`connect:${network}`, this.opts.connectsPerMinute)) return { error: 'rate-limited', status: 429 };
+    const id = randomBytes(8).toString('hex');
     const client = {
-      id: randomBytes(8).toString('hex'),
+      id,
+      // Shared by all tabs of one browser. Never sent to other clients.
+      device: typeof device === 'string' && device.length >= 16 ? device.slice(0, 64) : id,
+      activeAt: ++this.activity,
       token: secret(),
       nickname: cleanNickname(nickname),
       network,
@@ -183,6 +189,12 @@ export class Hub {
       });
       if (!this.clients.has(token)) return null;
       client.lastSeen = Date.now();
+      // Browsers may drop the goodbye when a page closes, but the open request
+      // always breaks off. Give the client a moment to return, then drop it.
+      // Clients in a room keep the full timeout, so a blip can't stop a transfer.
+      if (signal?.aborted && !client.waiter && !client.room) {
+        client.lastSeen -= Math.max(0, this.opts.clientTimeoutMs - this.opts.goneMs);
+      }
     }
 
     const messages = [];
@@ -214,6 +226,10 @@ export class Hub {
         client.nickname = cleanNickname(message.nickname);
         this.broadcastLobby(client.network);
         break;
+      case 'active':
+        client.activeAt = ++this.activity;
+        this.broadcastLobby(client.network);
+        break;
       case 'create': this.createRoom(client, message); break;
       case 'invite': this.invite(client, message); break;
       case 'invite-decline': this.declineInvite(client, 'declined'); break;
@@ -240,8 +256,14 @@ export class Hub {
   // ── Lobby ────────────────────────────────────────────────────────
   broadcastLobby(network) {
     const members = [...this.clients.values()].filter((c) => c.network === network && !c.room);
+    // One entry per device: the tab that was used last.
+    const devices = new Map();
     for (const client of members) {
-      const peers = members.filter((c) => c !== client).slice(0, 50).map(({ id, nickname }) => ({ id, nickname }));
+      const known = devices.get(client.device);
+      if (!known || client.activeAt > known.activeAt) devices.set(client.device, client);
+    }
+    for (const client of members) {
+      const peers = [...devices.values()].filter((c) => c.device !== client.device).slice(0, 50).map(({ id, nickname }) => ({ id, nickname }));
       this.push(client, { type: 'lobby', peers });
     }
   }
@@ -276,7 +298,7 @@ export class Hub {
 
   invite(client, { targetId, pub }) {
     const target = this.byId.get(targetId);
-    if (!target || target === client || target.room || target.network !== client.network) {
+    if (!target || target.device === client.device || target.room || target.network !== client.network) {
       this.push(client, { type: 'invite-closed', reason: 'unavailable' });
       return;
     }

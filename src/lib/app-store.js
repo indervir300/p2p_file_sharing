@@ -5,6 +5,7 @@ import { zipFolder } from '@/utils/folders';
 
 const SESSION_KEY = 'vault-drop-session';
 const NICKNAME_KEY = 'p2p-nickname';
+const DEVICE_KEY = 'vault-drop-device';
 const AUTOSAVE_KEY = 'p2p-auto-download';
 const RESTORE_WINDOW_MS = 30 * 60_000;
 
@@ -57,6 +58,16 @@ function defaultNickname() {
   return `${kind} ${Math.floor(Math.random() * 900) + 100}`;
 }
 
+/** Lets the server treat all tabs of this browser as one device. */
+function deviceId() {
+  let id = local.get(DEVICE_KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    local.set(DEVICE_KEY, id);
+  }
+  return id;
+}
+
 function saveToDisk({ blob, name }) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -101,14 +112,17 @@ export class AppStore {
 
     this.signaling = new SignalingClient({
       nickname,
+      device: deviceId(),
       onMessage: (message) => this.handle(message),
       onStatus: (status) => this.set({ online: status === 'online' }),
       onReady: () => this.onReady(),
     });
     this.signaling.start();
 
-    const wake = () => { if (!document.hidden) { this.signaling.skipBackoff(); this.updateWakeLock(); } };
-    const hide = () => { this.persist(); this.signaling.bye(); };
+    const wake = () => { if (!document.hidden) { this.signaling.skipBackoff(); this.signaling.send({ type: 'active' }); this.updateWakeLock(); } };
+    const hide = () => { this.persist(); this.signaling.stop(); };
+    // Back/forward can bring the page back without loading it again.
+    const show = (event) => { if (event.persisted) this.signaling.start(); };
     const unload = (event) => {
       if (this.isBusy() || this.hasUnsaved() || this.state.staged.length) event.preventDefault();
     };
@@ -116,12 +130,14 @@ export class AppStore {
     window.addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', show);
     window.addEventListener('beforeunload', unload);
     window.addEventListener('hashchange', hash);
     return () => {
       window.removeEventListener('online', wake);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', show);
       window.removeEventListener('beforeunload', unload);
       window.removeEventListener('hashchange', hash);
       this.signaling.stop();

@@ -4,9 +4,10 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_BATCH_CHARS = 700_000;
 
 export class SignalingClient {
-  constructor({ baseUrl = '', nickname, onMessage, onStatus, onReady }) {
+  constructor({ baseUrl = '', nickname, device, onMessage, onStatus, onReady }) {
     this.baseUrl = baseUrl;
     this.nickname = nickname;
+    this.device = device;
     this.onMessage = onMessage;
     this.onStatus = onStatus; // 'online' | 'offline'
     this.onReady = onReady;   // a fresh server identity was issued
@@ -30,10 +31,10 @@ export class SignalingClient {
   }
 
   /** Tell the server we are leaving; survives page unload. */
-  bye() {
-    if (!this.token) return;
-    const body = JSON.stringify({ token: this.token });
-    this.token = null;
+  bye(token = this.token) {
+    if (!token) return;
+    if (token === this.token) this.token = null;
+    const body = JSON.stringify({ token });
     const url = `${this.baseUrl}/api/signal/bye`;
     if (globalThis.navigator?.sendBeacon) navigator.sendBeacon(url, body);
     else fetch(url, { method: 'POST', body, keepalive: true }).catch(() => {});
@@ -72,12 +73,14 @@ export class SignalingClient {
   async run() {
     let failures = 0;
     let ack = 0;
-    this.abort = new AbortController();
-    while (!this.stopped) {
+    const abort = new AbortController();
+    this.abort = abort;
+    // A restarted client has a new controller; the old loop must not go on.
+    while (!this.stopped && this.abort === abort) {
       try {
         if (!this.token) {
-          const { id, token } = await this.post('connect', { nickname: this.nickname }, REQUEST_TIMEOUT_MS, this.abort);
-          if (this.stopped) { this.token = token; this.bye(); return; }
+          const { id, token } = await this.post('connect', { nickname: this.nickname, device: this.device }, REQUEST_TIMEOUT_MS, abort);
+          if (this.stopped || this.abort !== abort) { this.bye(token); return; }
           this.id = id;
           this.token = token;
           this.batch = 0;
@@ -87,7 +90,7 @@ export class SignalingClient {
           this.setStatus('online');
           this.onReady?.();
         }
-        const { messages } = await this.post('poll', { token: this.token, ack }, POLL_TIMEOUT_MS, this.abort);
+        const { messages } = await this.post('poll', { token: this.token, ack }, POLL_TIMEOUT_MS, abort);
         failures = 0;
         this.setStatus('online');
         for (const message of messages) {
@@ -96,7 +99,7 @@ export class SignalingClient {
           this.onMessage(message);
         }
       } catch (error) {
-        if (this.stopped) return;
+        if (this.stopped || this.abort !== abort) return;
         if (error.status === 410) { this.token = null; continue; }
         failures += 1;
         if (failures > 1) this.setStatus('offline');

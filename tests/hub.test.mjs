@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Hub, clientIp, networkKey, cleanNickname } from '../src/server/hub.js';
 
 const make = (t, options) => { const hub = new Hub({ pollHoldMs: 20, ...options }); t.after(() => hub.close()); return hub; };
-const device = (hub, nickname, ip = '203.0.113.5') => {
-  const { token, id } = hub.connect({ nickname, ip });
+const device = (hub, nickname, ip = '203.0.113.5', browser) => {
+  const { token, id } = hub.connect({ nickname, ip, device: browser });
   let batch = 0; let ack = 0;
   return {
     id, token,
@@ -28,6 +28,38 @@ test('devices only see others on the same network', async (t) => {
   const hub = make(t);
   const a = device(hub, 'A'); const b = device(hub, 'B'); device(hub, 'C', '198.51.100.9');
   assert.deepEqual((await a.next('lobby')).peers, [{ id: b.id, nickname: 'B' }]);
+});
+
+test('tabs of one browser are listed once, never to themselves', async (t) => {
+  const hub = make(t);
+  const pc = 'browser-aaaaaaaaaaaa';
+  const tab1 = device(hub, 'PC', undefined, pc); const tab2 = device(hub, 'PC', undefined, pc);
+  const phone = device(hub, 'Phone', undefined, 'browser-bbbbbbbbbbbb');
+  assert.deepEqual((await phone.next('lobby')).peers.map((p) => p.id), [tab2.id]);
+  assert.deepEqual((await tab1.next('lobby')).peers.map((p) => p.id), [phone.id]);
+  tab1.say({ type: 'active' });
+  assert.deepEqual((await phone.next('lobby')).peers.map((p) => p.id), [tab1.id]);
+  hub.disconnect(tab1.token);
+  assert.deepEqual((await phone.next('lobby')).peers.map((p) => p.id), [tab2.id]);
+});
+
+test('an idle device goes soon after its request breaks off, one in a room stays', async (t) => {
+  const hub = make(t, { pollHoldMs: 5_000, goneMs: 40, sweepMs: 10 });
+  const idle = device(hub, 'Idle'); const back = device(hub, 'Back'); const busy = device(hub, 'Busy');
+  busy.say({ type: 'create' });
+  for (const { token } of [idle, back, busy]) {
+    await hub.poll(token, 0);
+    const request = new AbortController();
+    const poll = hub.poll(token, 1_000, request.signal);
+    request.abort();
+    await poll;
+  }
+  const again = new AbortController();
+  const poll = hub.poll(back.token, 1_000, again.signal);
+  await new Promise((r) => setTimeout(r, 120));
+  assert.deepEqual([idle, back, busy].map(({ token }) => hub.clients.has(token)), [false, true, true]);
+  again.abort();
+  await poll;
 });
 
 test('network key groups IPv6 /64 and mapped IPv4', () => {

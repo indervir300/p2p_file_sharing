@@ -25,7 +25,7 @@ export async function POST(request, { params }) {
   const hub = getHub();
   switch (action) {
     case 'connect': {
-      const { status = 200, ...result } = hub.connect({ nickname: body.nickname, ip: clientIp(request.headers) });
+      const { status = 200, ...result } = hub.connect({ nickname: body.nickname, device: body.device, ip: clientIp(request.headers) });
       return reply(result, status);
     }
     case 'poll': {
